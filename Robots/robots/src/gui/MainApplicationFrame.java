@@ -5,6 +5,7 @@ import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.prefs.Preferences;
 
 import javax.swing.JDesktopPane;
 import javax.swing.JFrame;
@@ -22,6 +23,10 @@ import log.Logger;
 public class MainApplicationFrame extends JFrame
 {
     private final JDesktopPane desktopPane = new JDesktopPane();
+    private final Preferences prefs = Preferences.userNodeForPackage(MainApplicationFrame.class);
+
+    private LogWindow logWindow;
+    private GameWindow gameWindow;
 
     public MainApplicationFrame() {
         int inset = 50;
@@ -32,16 +37,18 @@ public class MainApplicationFrame extends JFrame
 
         setContentPane(desktopPane);
 
-        LogWindow logWindow = createLogWindow();
+        logWindow = createLogWindow();
         addWindow(logWindow);
 
-        GameWindow gameWindow = new GameWindow();
+        gameWindow = new GameWindow();
         gameWindow.setSize(400, 400);
         addWindow(gameWindow);
 
+        // Восстанавливаем геометрию после того, как окна добавлены
+        restoreWindowStates();
+
         setJMenuBar(generateMenuBar());
 
-        // Перехватываем закрытие окна крестиком — тот же метод
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override
@@ -51,12 +58,52 @@ public class MainApplicationFrame extends JFrame
         });
     }
 
-    /**
-     * Единый метод выхода из приложения.
-     * Показывает диалог подтверждения с кнопками на русском языке.
-     */
+    //Сохранение
+
+    private void saveWindowState(JInternalFrame frame, String key) {
+        prefs.putInt(key + ".x",        frame.getX());
+        prefs.putInt(key + ".y",        frame.getY());
+        prefs.putInt(key + ".width",    frame.getWidth());
+        prefs.putInt(key + ".height",   frame.getHeight());
+        prefs.putBoolean(key + ".icon", frame.isIcon());
+    }
+
+    private void saveAllWindowStates() {
+        saveWindowState(logWindow,  "logWindow");
+        saveWindowState(gameWindow, "gameWindow");
+    }
+
+    //Восстановление
+
+    private void restoreWindowState(JInternalFrame frame, String key) {
+        // Если записи нет — prefs вернёт дефолтное значение -1, не трогаем окно
+        int x      = prefs.getInt(key + ".x",      -1);
+        int y      = prefs.getInt(key + ".y",      -1);
+        int width  = prefs.getInt(key + ".width",  -1);
+        int height = prefs.getInt(key + ".height", -1);
+
+        if (x != -1 && y != -1 && width != -1 && height != -1) {
+            frame.setBounds(x, y, width, height);
+        }
+
+        boolean isIcon = prefs.getBoolean(key + ".icon", false);
+        if (isIcon) {
+            try {
+                frame.setIcon(true);
+            } catch (java.beans.PropertyVetoException e) {
+                // игнорируем — окно просто останется развёрнутым
+            }
+        }
+    }
+
+    private void restoreWindowStates() {
+        restoreWindowState(logWindow,  "logWindow");
+        restoreWindowState(gameWindow, "gameWindow");
+    }
+
+    //Выход
+
     private void confirmAndExit() {
-        // Русифицируем стандартные кнопки JOptionPane
         UIManager.put("OptionPane.yesButtonText", "Да");
         UIManager.put("OptionPane.noButtonText",  "Нет");
 
@@ -68,9 +115,12 @@ public class MainApplicationFrame extends JFrame
         );
 
         if (result == JOptionPane.YES_OPTION) {
+            saveAllWindowStates();
             System.exit(0);
         }
     }
+
+    //Остальное
 
     protected LogWindow createLogWindow()
     {
@@ -128,7 +178,6 @@ public class MainApplicationFrame extends JFrame
             testMenu.add(addLogMessageItem);
         }
 
-        // Новый пункт меню — Выход
         JMenu fileMenu = new JMenu("Файл");
         fileMenu.setMnemonic(KeyEvent.VK_F);
 
